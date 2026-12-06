@@ -1,0 +1,1 @@
+"""Simulated application log generator."""
