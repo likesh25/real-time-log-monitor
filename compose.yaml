@@ -1,0 +1,39 @@
+
+services:
+  app:
+    build: .
+    image: real-time-log-monitor:v1
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: sqlite:///./data/logs.db
+    volumes:
+      - logmonitor-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  generator:
+    build: .
+    image: real-time-log-monitor:v1
+    command: ["python", "-m", "app.log_generator.generator"]
+    environment:
+      LOG_API_URL: http://app:8000/logs
+      LOG_INTERVAL: "1.0"
+      LOG_TIMEOUT: "5"
+      LOG_RETRIES: "2"
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  logmonitor-data:
