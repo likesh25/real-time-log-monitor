@@ -3,8 +3,8 @@ services:
   app:
     build: .
     image: real-time-log-monitor:v1
-    ports:
-      - "8000:8000"
+    expose:
+      - "8000"
     environment:
       DATABASE_URL: sqlite:///./data/logs.db
     volumes:
@@ -30,6 +30,18 @@ services:
       LOG_INTERVAL: "1.0"
       LOG_TIMEOUT: "5"
       LOG_RETRIES: "2"
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./.htpasswd:/etc/nginx/.htpasswd:ro
     depends_on:
       app:
         condition: service_healthy
