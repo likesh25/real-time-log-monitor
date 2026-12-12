@@ -1,7 +1,7 @@
-
 """Send newly created anomaly alerts to Slack."""
 
 import logging
+from typing import Callable
 
 import requests
 from app.models import Alert
@@ -10,11 +10,24 @@ logger = logging.getLogger(__name__)
 
 
 class SlackNotifier:
-    def __init__(self, webhook_url: str | None = None) -> None:
+    def __init__(
+        self,
+        webhook_url: str | None = None,
+        enabled_provider: Callable[[], bool] | None = None,
+    ) -> None:
         self.webhook_url = webhook_url
+        self._enabled_provider = enabled_provider
 
     def notify(self, alert: Alert) -> None:
         if not self.webhook_url:
+            return
+
+        if self._enabled_provider is not None and not self._enabled_provider():
+            logger.info(
+                "Slack notification suppressed for alert id=%s: "
+                "global notifications are OFF",
+                alert.id,
+            )
             return
 
         payload = {

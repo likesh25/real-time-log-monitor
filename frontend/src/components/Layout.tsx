@@ -15,9 +15,10 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 
-import { useHealth } from "../api/queries";
+import { useHealth, useNotificationSettings, useUpdateNotificationSettings } from "../api/queries";
 import type { LiveStatus } from "../hooks/useLiveEvents";
-import { LiveBadge } from "./ui";
+import { formatIstTime } from "../lib/format";
+import { LiveBadge, NotificationToggle } from "./ui";
 
 const NAV_ITEMS = [
   { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
@@ -47,8 +48,33 @@ function Clock() {
 
   return (
     <span className="mono hidden text-[0.68rem] text-muted sm:inline">
-      {now.toLocaleTimeString(undefined, { hour12: false, timeZone: "UTC" })} UTC
+      {formatIstTime(now)} IST
     </span>
+  );
+}
+
+function AlertNotificationsControl() {
+  const settings = useNotificationSettings();
+  const mutation = useUpdateNotificationSettings();
+  const enabled = settings.data?.enabled ?? true;
+  const busy = settings.isLoading || mutation.isPending || !settings.data;
+  const error =
+    settings.isError
+      ? "Notification setting unavailable"
+      : mutation.isError
+        ? mutation.error.message
+        : null;
+
+  return (
+    <NotificationToggle
+      enabled={enabled}
+      busy={busy}
+      error={error}
+      onToggle={(next) => {
+        if (!settings.data || mutation.isPending) return;
+        mutation.mutate({ enabled: next, updated_by: "dashboard" });
+      }}
+    />
   );
 }
 
@@ -201,6 +227,7 @@ export default function Layout({
           </div>
 
           <div className="ml-auto flex items-center gap-3">
+            <AlertNotificationsControl />
             <Clock />
             <LiveBadge status={liveStatus} />
           </div>

@@ -47,6 +47,19 @@ export function formatTime(iso: string): string {
   }).format(date);
 }
 
+const IST_TIME_FORMATTER = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+export function formatIstTime(date: Date = new Date()): string {
+  if (Number.isNaN(date.getTime())) return "—";
+  return IST_TIME_FORMATTER.format(date);
+}
+
 export function timeAgo(iso: string | null | undefined): string {
   if (!iso) return "never";
   const date = new Date(iso);

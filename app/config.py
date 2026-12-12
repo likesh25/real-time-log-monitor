@@ -29,6 +29,12 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./data/logs.db"
     slack_webhook_url: str | None = None
+    # Global alert-notification setting. When a DynamoDB table is configured
+    # (AWS deployment), it is the centralized source of truth shared with the
+    # Lambda. Otherwise a file on the persistent data volume is used.
+    alert_notifications_table: str | None = None
+    alert_notifications_region: str | None = None
+    alert_notifications_file: str = "data/alert_notifications.json"
     log_level: str = "INFO"
     log_format: str = "json"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"

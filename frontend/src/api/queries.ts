@@ -87,6 +87,25 @@ export function useHealth() {
   });
 }
 
+export function useNotificationSettings() {
+  return useQuery({
+    queryKey: ["notificationSettings"],
+    queryFn: api.notificationSettings,
+    refetchInterval: 10_000,
+  });
+}
+
+export function useUpdateNotificationSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { enabled: boolean; updated_by?: string }) =>
+      api.updateNotificationSettings(payload),
+    onSuccess: (data) => {
+      queryClient.setQueryData(["notificationSettings"], data);
+    },
+  });
+}
+
 export function useSystemInfo() {
   return useQuery({
     queryKey: ["systemInfo"],

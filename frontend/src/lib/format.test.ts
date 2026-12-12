@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   formatDateTime,
+  formatIstTime,
   formatMs,
   formatNumber,
   formatPercent,
@@ -42,5 +43,11 @@ describe("format helpers", () => {
     expect(formatDateTime(null)).toBe("—");
     expect(formatDateTime("not-a-date")).toBe("—");
     expect(formatDateTime("2026-01-01T00:00:00Z")).not.toBe("—");
+  });
+
+  it("formats UTC instants in Asia/Kolkata as IST", () => {
+    expect(formatIstTime(new Date("2026-01-01T00:00:00Z"))).toBe("05:30:00");
+    expect(formatIstTime(new Date("2026-01-01T18:30:00Z"))).toBe("00:00:00");
+    expect(formatIstTime(new Date("not-a-date"))).toBe("—");
   });
 });

@@ -212,6 +212,20 @@ class AnomalyStatsResponse(BaseModel):
     services: list[ScopeAnomalyOut]
 
 
+class NotificationSettingsOut(BaseModel):
+    enabled: bool
+    updated_at: UTCDateTime | None = None
+    updated_by: str | None = None
+    source: str
+
+
+class NotificationSettingsUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
+    updated_by: str | None = Field(default=None, max_length=120)
+
+
 class HealthReady(BaseModel):
     status: Literal["ready", "not_ready"]
     database: str

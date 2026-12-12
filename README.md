@@ -123,6 +123,8 @@ Additional notification path:
 - Response-time charts.
 - Anomaly monitoring.
 - Alert history and acknowledgement.
+- Global alert-notification ON/OFF control with persistent storage.
+- IST dashboard clock.
 - Detection configuration management.
 - System health and readiness information.
 - Responsive dark interface.
@@ -609,7 +611,57 @@ Slack messages include alert severity, type, service, metric value, threshold, a
 
 The webhook URL must remain secret and must never be committed to Git.
 
-### 7.9 Nginx authentication and HTTPS access
+### 7.9 Global alert notification toggle
+
+The dashboard header includes a global **Alerts ON / OFF** switch.
+
+Persistence:
+
+- In AWS, the setting is stored as one item in the existing DynamoDB cooldown table (`RealTimeLogMonitor-AlertCooldown`). This avoids adding a new service and gives FastAPI and Lambda one shared source of truth.
+- Without a configured DynamoDB table, the local application persists the setting to `data/alert_notifications.json`, which lives on the persistent Docker volume.
+- If no explicit setting exists, the default is **ON**.
+
+Setting item key:
+
+```text
+__config__#alert_notifications
+```
+
+The item deliberately has no `expires_at` attribute, so DynamoDB TTL cannot delete it.
+
+What the toggle controls:
+
+- **ON:** PulseLog application anomaly alerts are sent to Slack, and Lambda publishes SNS alert notifications.
+- **OFF:** Notification delivery is suppressed. Log ingestion, anomaly detection, alert history, cooldown/deduplication, Lambda processing, S3 archival, Athena analytics and dashboard updates continue normally.
+- The setting is enforced in the backend and Lambda, not only in React.
+
+Scope and CloudWatch alarms:
+
+- The toggle covers application-generated Slack alerts and Lambda-generated SNS alerts.
+- The existing CloudWatch metric alarm (`HighErrorRate-Alarm`) publishes directly to SNS and therefore **bypasses** the application/Lambda setting. It is intentionally treated as an infrastructure safety alarm and remains active when PulseLog notifications are OFF.
+- To include that alarm in the same toggle, route the alarm through Lambda or a dedicated operations SNS topic instead of subscribing email directly to it. Do not disable or delete the alarm as part of this toggle.
+
+AWS configuration added to `compose.aws.yaml`:
+
+```env
+ALERT_NOTIFICATIONS_TABLE=RealTimeLogMonitor-AlertCooldown
+ALERT_NOTIFICATIONS_REGION=ap-south-1
+AWS_REGION=ap-south-1
+```
+
+The EC2 instance role needs read/write access to the settings item:
+
+```json
+{
+  "Effect": "Allow",
+  "Action": ["dynamodb:GetItem", "dynamodb:PutItem"],
+  "Resource": "arn:aws:dynamodb:ap-south-1:ACCOUNT_ID:table/RealTimeLogMonitor-AlertCooldown"
+}
+```
+
+The Lambda execution role already needs `dynamodb:GetItem` in addition to its existing cooldown `UpdateItem` permission.
+
+### 7.10 Nginx authentication and HTTPS access
 
 Nginx acts as a reverse proxy in front of FastAPI.
 
@@ -676,6 +728,13 @@ http://localhost:8000/docs
 | GET | `/config` | Retrieve detection configuration |
 | PUT | `/config` | Update detection thresholds |
 
+### Notifications
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/notifications` | Retrieve the global notification setting |
+| PUT | `/notifications` | Turn Slack/SNS alert delivery ON or OFF |
+
 ### System and real-time endpoints
 
 | Method | Endpoint | Description |
@@ -694,8 +753,8 @@ The following results were verified during development.
 
 | Component | Verification | Result |
 |---|---|---|
-| Backend | pytest | 67 passed |
-| Frontend | Vitest | 9 passed |
+| Backend | pytest | 78 passed |
+| Frontend | Vitest | 11 passed |
 | Frontend build | Vite production build | Successful |
 | Python source | py_compile | Successful |
 | Docker Compose | Local configuration validation | Passed |
@@ -708,6 +767,8 @@ The following results were verified during development.
 | SNS | Email notifications | Verified |
 | Athena | Historical log queries | Verified |
 | Slack | Application anomaly notifications | Verified |
+| Notifications | Global ON/OFF, persistence and Lambda suppression | Verified |
+| Dashboard clock | Asia/Kolkata (IST) formatting | Verified |
 | Nginx | Basic Authentication | Verified |
 | Cloudflare | HTTPS Quick Tunnel access | Verified |
 
@@ -722,7 +783,7 @@ pytest -q
 Previously verified result:
 
 ```text
-67 passed
+78 passed
 ```
 
 ### Frontend tests
@@ -737,7 +798,7 @@ Previously verified result:
 
 ```text
 2 test files passed
-9 tests passed
+11 tests passed
 ```
 
 ### Production build
@@ -781,6 +842,7 @@ The implementation should therefore be understood as retry-aware and partially i
 - DynamoDB TTL deletion is asynchronous.
 - S3 archival uses deterministic keys but does not guarantee exactly-once delivery across all services.
 - SNS and Slack notifications are separate notification paths.
+- The global alert toggle does not suppress direct CloudWatch alarm-to-SNS actions; those infrastructure safety alarms remain active by design.
 - Nginx Basic Authentication protects the proxied dashboard, but direct FastAPI access has no independent authentication.
 - Cloudflare Quick Tunnel URLs are temporary.
 - Athena queries can scan increasing amounts of data as the archive grows.

@@ -1,7 +1,7 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
-import { HealthBadge, LevelBadge, SeverityBadge } from "./ui";
+import { HealthBadge, LevelBadge, NotificationToggle, SeverityBadge } from "./ui";
 
 describe("badge components", () => {
   it("renders the log level text", () => {
@@ -17,5 +17,27 @@ describe("badge components", () => {
   it("maps health values to readable labels", () => {
     render(<HealthBadge health="degraded" />);
     expect(screen.getByText("Degraded")).toBeInTheDocument();
+  });
+
+  it("renders and toggles the alert notification switch", () => {
+    const onToggle = vi.fn();
+    const { rerender } = render(
+      <NotificationToggle enabled onToggle={onToggle} />,
+    );
+
+    const switchOn = screen.getByRole("switch", {
+      name: "Alert notifications on",
+    });
+    expect(switchOn).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText("Alerts ON")).toBeInTheDocument();
+
+    fireEvent.click(switchOn);
+    expect(onToggle).toHaveBeenCalledWith(false);
+
+    rerender(<NotificationToggle enabled={false} onToggle={onToggle} />);
+    expect(screen.getByText("Alerts OFF")).toBeInTheDocument();
+    expect(
+      screen.getByRole("switch", { name: "Alert notifications off" }),
+    ).toHaveAttribute("aria-checked", "false");
   });
 });

@@ -170,6 +170,13 @@ export interface SystemInfo {
   log_format: string;
 }
 
+export interface NotificationSettings {
+  enabled: boolean;
+  updated_at: string | null;
+  updated_by: string | null;
+  source: string;
+}
+
 export interface LogFilters {
   limit?: number;
   offset?: number;

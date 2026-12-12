@@ -8,6 +8,7 @@ import type {
   HealthReady,
   LogFilters,
   LogList,
+  NotificationSettings,
   Overview,
   ServiceStatsResponse,
   SystemInfo,
@@ -105,6 +106,15 @@ export const api = {
 
   updateConfig: (payload: Partial<DetectionConfig>) =>
     request<DetectionConfig>("/config", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  notificationSettings: () =>
+    request<NotificationSettings>("/notifications"),
+
+  updateNotificationSettings: (payload: { enabled: boolean; updated_by?: string }) =>
+    request<NotificationSettings>("/notifications", {
       method: "PUT",
       body: JSON.stringify(payload),
     }),

@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   AlertTriangle,
+  Bell,
+  BellOff,
   ChevronLeft,
   ChevronRight,
   Inbox,
@@ -178,6 +180,64 @@ export function HealthBadge({ health }: { health: Health }) {
       <span className={clsx("h-1.5 w-1.5 rounded-full", style.dot)} />
       {style.label}
     </span>
+  );
+}
+
+export function NotificationToggle({
+  enabled,
+  onToggle,
+  busy = false,
+  error,
+}: {
+  enabled: boolean;
+  onToggle: (enabled: boolean) => void;
+  busy?: boolean;
+  error?: string | null;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={enabled}
+      aria-label={`Alert notifications ${enabled ? "on" : "off"}`}
+      aria-busy={busy}
+      title={
+        error ??
+        "PulseLog and Lambda alert notifications. CloudWatch safety alarms remain active."
+      }
+      disabled={busy}
+      onClick={() => onToggle(!enabled)}
+      className={clsx(
+        "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[0.68rem] font-semibold transition-colors",
+        "disabled:cursor-wait disabled:opacity-60",
+        enabled
+          ? "border-success/25 bg-success/10 text-success-deep hover:bg-success/15"
+          : "border-warning/35 bg-warning/10 text-warning-deep hover:bg-warning/15",
+      )}
+    >
+      {enabled ? (
+        <Bell size={13} strokeWidth={2} />
+      ) : (
+        <BellOff size={13} strokeWidth={2} />
+      )}
+      <span className="whitespace-nowrap">
+        Alerts {enabled ? "ON" : "OFF"}
+      </span>
+      <span
+        className={clsx(
+          "relative inline-flex h-3.5 w-6 shrink-0 items-center rounded-full transition-colors",
+          enabled ? "bg-success/70" : "bg-muted/40",
+        )}
+        aria-hidden="true"
+      >
+        <span
+          className={clsx(
+            "absolute h-2.5 w-2.5 rounded-full bg-white shadow-sm transition-transform",
+            enabled ? "translate-x-[0.8rem]" : "translate-x-[0.15rem]",
+          )}
+        />
+      </span>
+    </button>
   );
 }
 

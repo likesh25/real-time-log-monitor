@@ -26,6 +26,7 @@ def settings(tmp_path) -> Settings:
         detection_critical_rate_threshold=0.10,
         detection_latency_p95_threshold_ms=1500,
         detection_cooldown_seconds=300,
+        alert_notifications_file=str(tmp_path / "alert_notifications.json"),
     )
 
 

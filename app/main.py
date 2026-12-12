@@ -16,10 +16,11 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api import alerts, configuration, logs, stats, system, websocket
+from app.api import alerts, configuration, logs, notifications, stats, system, websocket
 from app.config import Settings, get_settings
 from app.database import Database
 from app.logging_config import configure_logging, get_logger, request_id_var
+from app.notification_settings import build_notification_settings_store
 from app.processor.alert_service import AlertService
 from app.processor.detector import AnomalyDetector
 from app.processor.slack_notifier import SlackNotifier
@@ -43,7 +44,11 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     database = Database(settings.database_url)
     detector = AnomalyDetector()
     alert_service = AlertService(detector)
-    slack_notifier = SlackNotifier(settings.slack_webhook_url)
+    notification_settings = build_notification_settings_store(settings)
+    slack_notifier = SlackNotifier(
+        settings.slack_webhook_url,
+        enabled_provider=notification_settings.is_enabled,
+    )
     realtime = ConnectionManager()
 
     @asynccontextmanager
@@ -88,6 +93,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.state.detector = detector
     app.state.alert_service = alert_service
     app.state.slack_notifier = slack_notifier
+    app.state.notification_settings = notification_settings
     app.state.realtime = realtime
 
     app.add_middleware(
@@ -173,6 +179,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(stats.router)
     app.include_router(alerts.router)
     app.include_router(configuration.router)
+    app.include_router(notifications.router)
     app.include_router(system.router)
     app.include_router(websocket.router)
 

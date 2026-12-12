@@ -23,8 +23,57 @@ S3_BUCKET_NAME = (os.environ.get("S3_BUCKET_NAME") or "").strip()
 SNS_TOPIC_ARN = os.environ.get("SNS_TOPIC_ARN")
 COOLDOWN_TABLE_NAME = os.environ.get("COOLDOWN_TABLE_NAME")
 
+# Keep in sync with app/notification_settings.py.
+NOTIFICATION_SETTINGS_KEY = os.environ.get(
+    "NOTIFICATION_SETTINGS_KEY", "__config__#alert_notifications"
+)
+
 COOLDOWN_SECONDS = 900  # 15 minutes
 
+
+
+def notifications_enabled():
+    """Return the persisted global alert-notification setting.
+
+    The setting lives in the existing DynamoDB cooldown table, so it is shared
+    with the FastAPI dashboard. Missing configuration defaults to ON to keep
+    existing installations working. A read failure also defaults to ON rather
+    than silently dropping alerts; the failure is logged for operators.
+    """
+
+    if not COOLDOWN_TABLE_NAME:
+        logger.warning(
+            "COOLDOWN_TABLE_NAME is missing; notification setting defaults to ON"
+        )
+        return True
+
+    try:
+        response = dynamodb.get_item(
+            TableName=COOLDOWN_TABLE_NAME,
+            Key={"alert_key": {"S": NOTIFICATION_SETTINGS_KEY}},
+            ConsistentRead=True,
+        )
+    except Exception:
+        logger.exception(
+            "Could not read notification setting; defaulting to ON"
+        )
+        return True
+
+    item = response.get("Item") or {}
+    if not item:
+        return True
+
+    raw = item.get("enabled")
+    if not isinstance(raw, dict):
+        return True
+
+    if "BOOL" in raw:
+        return bool(raw["BOOL"])
+
+    if "S" in raw:
+        return str(raw["S"]).strip().lower() in {"true", "1", "yes", "on"}
+
+    return True
 
 
 def claim_alert_window(alert_key):
@@ -240,6 +289,15 @@ def lambda_handler(event, context):
         raise
 
     if error_count > 0 or critical_count > 0:
+
+        if not notifications_enabled():
+            logger.info(
+                "Alert notifications are OFF; SNS suppressed for %s#%s "
+                "(batch still archived and processed)",
+                result["log_group"],
+                result["log_stream"],
+            )
+            return result
 
         if not SNS_TOPIC_ARN or not COOLDOWN_TABLE_NAME:
             logger.error("SNS_TOPIC_ARN or COOLDOWN_TABLE_NAME is missing")
