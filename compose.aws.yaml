@@ -8,6 +8,9 @@ services:
     environment:
       DATABASE_URL: sqlite:///./data/logs.db
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      ALERT_NOTIFICATIONS_TABLE: RealTimeLogMonitor-AlertCooldown
+      ALERT_NOTIFICATIONS_REGION: ap-south-1
+      AWS_REGION: ap-south-1
     volumes:
       - logmonitor-data:/app/data
     restart: unless-stopped
