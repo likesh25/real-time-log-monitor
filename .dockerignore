@@ -27,3 +27,8 @@ frontend/npm-debug.log*
 tests/
 requirements-dev.txt
 .tools/
+
+# Secrets and private keys
+.htpasswd
+*.pem
+*.key

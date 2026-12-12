@@ -1,450 +1,826 @@
 # PulseLog — Real-Time Log Monitoring & Anomaly Alerting
 
-A complete, local cloud-observability project: a FastAPI ingestion and detection
-backend with persistent SQLite storage, plus a professional React dashboard that
-updates in real time.
+PulseLog is a real-time log monitoring and anomaly alerting system built with **FastAPI, Python, React, Docker, and AWS**.
 
-> **Deployment boundary:** this repository intentionally stops before Docker and
-> AWS work. Section 9 documents the planned deployment path; no Dockerfile,
-> Compose file, container, or AWS resource is included.
+It ingests application logs, detects abnormal error rates and latency patterns, displays live monitoring data, archives CloudWatch log batches in Amazon S3, and sends structured alerts through Slack and Amazon SNS.
+
+The project includes a local development environment and an AWS deployment using EC2, Docker Compose, CloudWatch Logs, Lambda, DynamoDB, S3, SNS, and Athena.
 
 ---
 
-## 1. Project structure
+## 1. Project Architecture
 
+### Local application architecture
+
+```text
+Log Generator
+      |
+      | HTTP POST /logs
+      v
+FastAPI Application
+      |
+      +------> SQLite Database
+      |        Logs, Alerts, Configuration
+      |
+      +------> Anomaly Detector
+      |        Error Rate
+      |        Critical Rate
+      |        P95 Latency
+      |
+      +------> Alert Service
+      |        Cooldown and Deduplication
+      |
+      +------> Slack Notifier
+      |
+      +------> WebSocket Broadcaster
+      |
+      v
+React Dashboard
+      |
+      +------> REST API
+      +------> WebSocket Updates
+      +------> Polling Fallback
 ```
+
+### AWS deployment architecture
+
+```text
+                    EC2 Instance
+                         |
+                  Docker Compose
+                         |
+          +--------------+--------------+
+          |              |              |
+       FastAPI        Generator        Nginx
+          |              |              |
+          +--------------+              |
+                         |              |
+                         v              |
+                  CloudWatch Logs       |
+                         |              |
+                         v              |
+                CloudWatch Subscription|
+                         |              |
+                         v              |
+                  AWS Lambda            |
+                    /       \           |
+                   /         \          |
+                  v           v         |
+                 S3        DynamoDB     |
+             Log Archive   Cooldown     |
+                  |           |         |
+                  |           v         |
+                  |         SNS         |
+                  |           |         |
+                  |           v         |
+                  |       Email Alerts  |
+                  |                     |
+                  v                     |
+                Athena                  |
+             Log Analysis               |
+                                        |
+                              Cloudflare Quick Tunnel
+                                        |
+                                  HTTPS Dashboard
+```
+
+Additional notification path:
+
+- FastAPI generates application-level anomaly alerts and sends them to Slack through an optional incoming webhook.
+- CloudWatch Logs invokes Lambda with compressed log batches.
+- Lambda archives batches in S3 and publishes cooldown-controlled SNS notifications for detected ERROR and CRITICAL events.
+- A CloudWatch metric filter and alarm independently monitor ERROR events.
+
+**Important:** This implementation uses CloudWatch Logs subscription delivery to Lambda. It does not use Kinesis Data Streams, Kinesis Firehose, or OpenSearch.
+
+---
+
+## 2. Features
+
+### Backend
+
+- FastAPI-based log ingestion API.
+- Validated log payloads and duplicate log ID handling.
+- SQLite persistence using SQLAlchemy.
+- Sliding-window anomaly detection.
+- High error-rate detection.
+- High critical-rate detection.
+- P95 latency spike detection.
+- Global and per-service anomaly detection.
+- Persistent alert history and cooldown-based deduplication.
+- Configurable detection thresholds.
+- Optional Slack notifications.
+- Real-time WebSocket updates.
+- Structured JSON application logging.
+- Health and readiness endpoints.
+
+### Frontend
+
+- React and TypeScript monitoring dashboard.
+- Real-time log monitoring.
+- Service-level health information.
+- Error and critical rate visualization.
+- Response-time charts.
+- Anomaly monitoring.
+- Alert history and acknowledgement.
+- Detection configuration management.
+- System health and readiness information.
+- Responsive dark interface.
+- WebSocket updates with polling fallback.
+
+### Cloud and DevOps
+
+- Multi-stage Docker build.
+- Docker Compose deployment.
+- Separate AWS Compose configuration.
+- AWS EC2 hosting.
+- CloudWatch Logs integration.
+- CloudWatch metric filters and alarms.
+- Lambda-based log processing.
+- S3 log archival.
+- DynamoDB alert cooldown management.
+- SNS email notifications.
+- Athena historical log analysis.
+- Nginx reverse proxy.
+- Nginx Basic Authentication.
+- Cloudflare Quick Tunnel for temporary HTTPS access.
+- Git exclusions for environment secrets and private keys.
+
+---
+
+## 3. Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| Backend | Python, FastAPI, Uvicorn |
+| Validation | Pydantic 2, pydantic-settings |
+| Database | SQLite, SQLAlchemy |
+| Detection | Python sliding-window algorithm |
+| Frontend | React 19, TypeScript, Vite |
+| Styling | Tailwind CSS 4 |
+| Data fetching | TanStack Query |
+| Charts | Recharts |
+| Real-time | WebSockets |
+| Testing | pytest, Vitest, Testing Library |
+| Containerization | Docker, Docker Compose |
+| Reverse proxy | Nginx |
+| Cloud compute | AWS EC2 |
+| Cloud logging | Amazon CloudWatch Logs |
+| Serverless processing | AWS Lambda |
+| Object storage | Amazon S3 |
+| NoSQL database | Amazon DynamoDB |
+| Notifications | Amazon SNS, Slack Incoming Webhooks |
+| Analytics | Amazon Athena |
+| Secure temporary access | Cloudflare Quick Tunnel |
+
+---
+
+## 4. Project Structure
+
+```text
 real-time-log-monitor/
+│
 ├── app/
-│   ├── main.py                  # FastAPI app factory, middleware, exception handlers
-│   ├── config.py                # pydantic-settings (env / .env)
-│   ├── database.py              # SQLAlchemy engine, sessions, SQLite pragmas
-│   ├── models.py                # LogRecord, Alert, DetectionConfigRow
-│   ├── schemas.py               # Pydantic request/response contracts
-│   ├── repository.py            # Queries, statistics aggregation, config persistence
-│   ├── realtime.py              # Thread-safe WebSocket broadcaster
-│   ├── logging_config.py        # Structured JSON logging + request IDs
-│   ├── time_utils.py            # UTC storage/display helpers
+│   ├── main.py
+│   ├── config.py
+│   ├── database.py
+│   ├── models.py
+│   ├── schemas.py
+│   ├── repository.py
+│   ├── realtime.py
+│   ├── logging_config.py
+│   ├── time_utils.py
+│   │
 │   ├── api/
-│   │   ├── deps.py              # Shared FastAPI dependencies
-│   │   ├── logs.py              # Ingestion + query endpoints
-│   │   ├── stats.py             # Overview/services/timeseries/anomalies
-│   │   ├── alerts.py            # Alert history + acknowledgement
-│   │   ├── configuration.py     # GET/PUT detection thresholds
-│   │   ├── system.py            # Health, readiness, system info
-│   │   └── websocket.py         # /ws/live
+│   │   ├── logs.py
+│   │   ├── alerts.py
+│   │   ├── stats.py
+│   │   ├── configuration.py
+│   │   ├── system.py
+│   │   └── websocket.py
+│   │
 │   ├── processor/
-│   │   ├── detector.py          # Sliding-window anomaly detector
-│   │   └── alert_service.py     # Cooldown-aware persisted alerts
+│   │   ├── detector.py
+│   │   ├── alert_service.py
+│   │   └── slack_notifier.py
+│   │
 │   └── log_generator/
-│       └── generator.py         # Simulated log producer (normal/incident)
+│       └── generator.py
+│
+├── aws/
+│   └── lambda/
+│       └── lambda_function.py
+│
 ├── frontend/
 │   ├── src/
-│   │   ├── api/                 # Typed API client + TanStack Query hooks
-│   │   ├── components/          # Layout, charts, shared UI
-│   │   ├── hooks/               # WebSocket live-event hook
-│   │   ├── lib/                 # Formatting helpers
-│   │   ├── pages/               # Overview, Logs, Services, ServiceDetail,
-│   │   │                        # Anomalies, Alerts, System
-│   │   ├── test/                # Vitest setup
-│   │   ├── App.tsx              # Routes
-│   │   └── main.tsx             # Query client + HashRouter
 │   ├── package.json
 │   └── vite.config.ts
-├── tests/                       # 67 backend tests
+│
+├── nginx/
+│   └── default.conf
+│
+├── tests/
+│
+├── Dockerfile
+├── compose.yaml
+├── compose.aws.yaml
 ├── requirements.txt
 ├── requirements-dev.txt
+├── .dockerignore
+├── .gitignore
 ├── .env.example
 └── README.md
 ```
 
-Generated or local-only directories (git-ignored): `venv/`, `data/`,
-`frontend/node_modules/`, `frontend/dist/`, `.tools/`.
+Generated and sensitive files such as `.env`, `.htpasswd`, private keys, virtual environments, databases, and frontend dependencies are excluded from version control.
 
 ---
 
-## 2. Architecture
+## 5. Local Setup and Execution
 
-```
-                    ┌─────────────────────────────┐
-                    │  Log generator (CLI)         │
-                    │  normal / incident modes     │
-                    └──────────────┬──────────────┘
-                                   │ HTTP POST /logs
-                                   ▼
-┌──────────────────────────────────────────────────────────────┐
-│                     FastAPI application                      │
-│                                                              │
-│  Request middleware ── structured logs + request IDs         │
-│                                                              │
-│  POST /logs ──► validation ──► SQLite (LogRecord)            │
-│                     │                │                       │
-│                     │                └── duplicate log_id →  │
-│                     │                    200 {duplicate:true}│
-│                     ▼                                        │
-│             AnomalyDetector (sliding window)                 │
-│               • error rate                                   │
-│               • critical rate                                │
-│               • p95 latency                                  │
-│               • global + per-service scopes                  │
-│                     │                                        │
-│                     ▼                                        │
-│             AlertService (cooldown + de-dup) ──► SQLite      │
-│                     │                           (Alert)      │
-│                     ▼                                        │
-│             WebSocket broadcaster ──► /ws/live               │
-│                                                              │
-│  Read APIs: /logs /stats/* /alerts /anomalies /config        │
-│             /health /health/ready /system/info               │
-│                                                              │
-│  Static mount: /dashboard → frontend/dist                    │
-└──────────────────────────────┬───────────────────────────────┘
-                               │ REST (polling) + WebSocket
-                               ▼
-┌──────────────────────────────────────────────────────────────┐
-│                  React dashboard (PulseLog)                  │
-│  Overview · Live logs · Services · Service detail            │
-│  Anomalies · Alerts · System                                 │
-│  TanStack Query (3–5s polling) + WebSocket invalidation      │
-└──────────────────────────────────────────────────────────────┘
-```
+Run the commands from the project root.
 
-**Detection flow.** Each accepted log is added to an in-memory time-based
-sliding window. Global and per-service scopes are evaluated after every insert.
-A rule only fires once the window has `min_samples` events. Firing rules create
-candidates; `AlertService` suppresses any candidate whose
-`(alert_type, scope, service)` key already has an alert inside the cooldown
-window, then persists the rest.
+### Prerequisites
 
----
+- Python 3.12 or newer.
+- Node.js 22.
+- npm.
+- Git.
 
-## 3. Implemented features
-
-### Backend
-- Validated log ingestion with idempotent duplicate handling.
-- Sliding-window detection of high error rate, high critical rate, and p95
-  latency spikes.
-- Global and per-service anomaly attribution.
-- Persisted alert history with cooldown-based de-duplication (survives restarts).
-- Acknowledgement workflow and alert statistics.
-- Persistent SQLite storage for logs, alerts, and detection configuration.
-- Configurable thresholds via `GET/PUT /config`, applied immediately and
-  persisted.
-- Dashboard APIs: overview, service health, timeseries (optionally per service),
-  anomaly rule state, alert lists/filters.
-- Structured JSON logging, request IDs, request timing, global exception
-  handlers, `503` database handling.
-- Real-time WebSocket feed with a polling fallback in the dashboard.
-- Detector reseeding from persisted logs on startup.
-
-### Frontend
-- Overview: totals, severity mix, error/critical rates, response-time trend,
-  service health, recent alerts, live log tail.
-- Live logs with search, service/level filters, pagination, auto-refresh toggle.
-- Service list with health, error rate, p95 latency and last-seen.
-- Service detail with per-service charts, rule state, recent logs and alerts.
-- Anomaly page: global/per-service rule state, progress vs thresholds, editable
-  threshold configuration.
-- Alert history with severity/type/service/acknowledgement filters,
-  pagination and acknowledge actions.
-- System page: readiness, uptime, database, WebSocket clients, active config.
-- Responsive dark UI, mobile navigation, loading/empty/error states, and live
-  connection indicator.
-- No fabricated statistics: every value comes from a real API response.
-
----
-
-## 4. Technology stack
-
-| Layer | Choice | Why |
-| ----- | ------ | --- |
-| API | FastAPI + Uvicorn | Typed contracts, automatic OpenAPI, async WebSockets |
-| Validation | Pydantic 2 + pydantic-settings | Schema validation and env-driven config |
-| Persistence | SQLAlchemy 2.1 + SQLite | Zero-ops local store; portable to Postgres/RDS |
-| Detection | Pure Python sliding window | Framework-independent, deterministic, unit-testable |
-| Logging | stdlib + custom JSON formatter | Structured logs with request IDs |
-| Frontend | React 19 + TypeScript + Vite | Typed, fast HMR, production build |
-| Styling | Tailwind CSS 4 | Consistent responsive design system |
-| Data fetching | TanStack Query | Caching, polling, invalidation after WS events |
-| Charts | Recharts | Composable severity and latency charts |
-| Routing | React Router (HashRouter) | Works when served from a static subpath |
-| Backend tests | pytest + FastAPI TestClient | 67 API/unit/integration tests |
-| Frontend tests | Vitest + Testing Library | Component and formatting tests |
-
-### Local Node toolchain note
-On this Windows/WSL setup, Windows `node.exe` cannot execute package scripts over
-a WSL UNC path. A project-local Linux Node (`v22.20.0`) is therefore installed in
-`.tools/node` (git-ignored). Use `export PATH="$PWD/.tools/node/bin:$PATH"`
-before frontend commands. This is a local workaround, not part of the app.
-
----
-
-## 5. Local setup and execution
-
-All commands run from the project root inside WSL.
-
-### Backend
+### Clone the repository
 
 ```bash
-# Dependencies (the venv already exists in this workspace)
-venv/bin/pip install -r requirements-dev.txt
+git clone https://github.com/likesh25/real-time-log-monitor.git
 
-# Optional configuration
+cd real-time-log-monitor
+```
+
+### Backend setup
+
+```bash
+python3 -m venv venv
+
+source venv/bin/activate
+
+pip install -r requirements-dev.txt
+```
+
+Create the environment file:
+
+```bash
 cp .env.example .env
-
-# Start the API with reload
-venv/bin/uvicorn app.main:app --reload
 ```
 
-- API: <http://localhost:8000>
-- Swagger UI: <http://localhost:8000/docs>
-- Dashboard: <http://localhost:8000/dashboard/> (after a frontend build)
-
-Default database: `sqlite:///./data/logs.db` (created automatically).
-
-### Frontend (development)
+Start the FastAPI application:
 
 ```bash
-export PATH="$PWD/.tools/node/bin:$PATH"
-cd frontend
-npm install --legacy-peer-deps   # first time only
-npm run dev                      # http://localhost:5173
+uvicorn app.main:app --reload
 ```
 
-Vite proxies `/logs`, `/alerts`, `/stats`, `/anomalies`, `/config`, `/health`,
-`/system` and `/ws` to `http://localhost:8000`.
+Available endpoints:
 
-### Frontend production build
+- API: http://localhost:8000
+- Swagger documentation: http://localhost:8000/docs
+- Dashboard: http://localhost:8000/dashboard/
+
+### Frontend development
+
+Open another terminal:
 
 ```bash
-export PATH="$PWD/.tools/node/bin:$PATH"
 cd frontend
+
+npm ci
+
+npm run dev
+```
+
+Development dashboard:
+
+```text
+http://localhost:5173
+```
+
+### Production frontend build
+
+```bash
+cd frontend
+
 npm run build
 ```
 
-The build lands in `frontend/dist`; FastAPI serves it at `/dashboard` on the next
-backend start/refresh.
+The generated frontend is stored in `frontend/dist`.
 
-### Generator
+FastAPI serves the production frontend when the backend is started with the production build available.
+
+### Log generator
+
+Normal traffic:
 
 ```bash
-# Normal traffic, forever, 1/s
-venv/bin/python -m app.log_generator.generator
-
-# Finite normal run
-venv/bin/python -m app.log_generator.generator --count 50 --interval 0.2
-
-# Incident simulation (ERROR/CRITICAL heavy)
-venv/bin/python -m app.log_generator.generator --incident --interval 0.1
-
-# Deterministic run
-venv/bin/python -m app.log_generator.generator --count 100 --seed 42
+python -m app.log_generator.generator
 ```
 
-### Tests
+Generate a finite batch:
 
 ```bash
-venv/bin/python -m pytest -q
+python -m app.log_generator.generator --count 50 --interval 0.2
+```
 
-export PATH="$PWD/.tools/node/bin:$PATH"
-cd frontend && npm test && npm run build
+Simulate an incident:
+
+```bash
+python -m app.log_generator.generator --incident --count 100 --interval 0.2
+```
+
+Generate deterministic traffic:
+
+```bash
+python -m app.log_generator.generator --count 100 --seed 42
 ```
 
 ---
 
-## 6. API documentation
+## 6. Docker Deployment
 
-Base URL: `http://localhost:8000`. Interactive docs at `/docs`.
+The project includes a multi-stage Dockerfile.
+
+The first stage builds the React frontend using Node.js. The second stage installs Python dependencies, copies the backend and production frontend, and runs the application as a non-root user.
+
+### Build the image
+
+```bash
+docker build -t real-time-log-monitor:v1 .
+```
+
+### Run with local Docker Compose
+
+```bash
+docker compose up --build -d
+```
+
+Check running services:
+
+```bash
+docker compose ps
+```
+
+View logs:
+
+```bash
+docker compose logs -f
+```
+
+Stop services:
+
+```bash
+docker compose down
+```
+
+The local configuration is separate from the AWS configuration. The original `compose.yaml` is retained for local development.
+
+### AWS Docker Compose
+
+The AWS-specific deployment configuration is:
+
+```text
+compose.aws.yaml
+```
+
+It defines:
+
+- FastAPI application container.
+- Log generator container.
+- Nginx reverse proxy.
+- Persistent SQLite volume.
+- CloudWatch Logs logging driver.
+- Application health checks.
+- Container restart policies.
+
+Validate the AWS Compose configuration:
+
+```bash
+docker compose -f compose.aws.yaml config -q
+```
+
+---
+
+## 7. AWS Implementation
+
+### 7.1 EC2 deployment
+
+The application is hosted on an Ubuntu EC2 instance.
+
+Instance configuration used during deployment:
+
+- Instance type: t3.small.
+- Operating system: Ubuntu 24.04.
+- Architecture: x86_64.
+- Region: ap-south-1.
+- Container runtime: Docker.
+- Orchestration: Docker Compose.
+
+The EC2 instance runs the application, generator, and Nginx containers.
+
+### 7.2 CloudWatch Logs
+
+Docker uses the AWS CloudWatch Logs logging driver.
+
+Log group:
+
+```text
+/real-time-log-monitor/ec2
+```
+
+Streams:
+
+```text
+app
+generator
+```
+
+Application and generator logs are forwarded independently to CloudWatch Logs.
+
+A metric filter monitors ERROR events.
+
+Metric configuration:
+
+```text
+Namespace: RealTimeLogMonitor
+Metric: ErrorCount
+Value: 1
+Filter pattern: ERROR
+```
+
+A CloudWatch alarm named `HighErrorRate-Alarm` monitors the resulting metric and sends notifications through SNS when its configured threshold is breached.
+
+### 7.3 Lambda log processing
+
+CloudWatch Logs subscription delivery invokes the Lambda function:
+
+```text
+aws/lambda/lambda_function.py
+```
+
+The Lambda function:
+
+1. Decodes the CloudWatch Logs payload.
+2. Decompresses the GZIP data.
+3. Handles CloudWatch control messages.
+4. Parses log messages.
+5. Counts ERROR and CRITICAL events.
+6. Archives the original batch in S3.
+7. Applies DynamoDB-based alert cooldown.
+8. Publishes structured notifications through SNS.
+
+The Lambda function uses Python 3.12 and the AWS SDK (`boto3`).
+
+### 7.4 S3 log archival
+
+Processed CloudWatch Logs batches are archived in a private S3 bucket.
+
+Object prefix:
+
+```text
+cloudwatch/batches/
+```
+
+Each batch receives a deterministic SHA-256-based object key.
+
+This means retries of the same batch target the same S3 object key rather than creating a new object for every retry.
+
+S3 provides durable storage for historical log analysis.
+
+### 7.5 DynamoDB alert cooldown
+
+The DynamoDB table:
+
+```text
+RealTimeLogMonitor-AlertCooldown
+```
+
+Uses:
+
+```text
+Partition key: alert_key
+Type: String
+```
+
+The Lambda function uses conditional updates to manage alert reservations.
+
+Cooldown configuration:
+
+```text
+Cooldown duration: 900 seconds
+Reservation duration: 120 seconds
+```
+
+The reservation mechanism helps prevent concurrent Lambda executions from sending duplicate notifications for the same alert window.
+
+DynamoDB TTL is enabled for cleanup. TTL deletion is asynchronous; the application also checks expiration values in its conditional expressions.
+
+### 7.6 SNS notifications
+
+SNS topic:
+
+```text
+RealTimeLogMonitor-Alerts
+```
+
+The Lambda function publishes structured JSON messages containing:
+
+- Alert severity.
+- Log group.
+- Log stream.
+- Total events.
+- ERROR count.
+- CRITICAL count.
+- Processing timestamp.
+- Cooldown duration.
+
+An email subscription delivers notifications to the confirmed subscriber.
+
+### 7.7 Athena historical analysis
+
+Amazon Athena queries the archived JSON log batches directly from S3.
+
+Database:
+
+```sql
+CREATE DATABASE IF NOT EXISTS real_time_log_monitor;
+```
+
+Example table:
+
+```sql
+CREATE EXTERNAL TABLE IF NOT EXISTS log_archive (
+    processed_at string,
+    log_group string,
+    log_stream string,
+    total_events int,
+    log_events array<
+        struct<
+            id:string,
+            timestamp:bigint,
+            message:string
+        >
+    >
+)
+ROW FORMAT SERDE
+'org.openx.data.jsonserde.JsonSerDe'
+LOCATION
+'s3://YOUR_BUCKET_NAME/cloudwatch/'
+TBLPROPERTIES (
+    'has_encrypted_data'='false'
+);
+```
+
+Replace `YOUR_BUCKET_NAME` with the actual S3 bucket name.
+
+Example query to count ERROR and CRITICAL events:
+
+```sql
+SELECT
+    COUNT(*) AS total_events
+FROM log_archive
+CROSS JOIN UNNEST(log_events) AS t(event)
+WHERE
+    UPPER(event.message) LIKE '%ERROR%'
+    OR UPPER(event.message) LIKE '%CRITICAL%';
+```
+
+Historical analysis can be extended with service-level filtering, severity distribution, and time-based aggregation.
+
+Athena scans data under the configured S3 location. Use targeted queries to control scanned data and query costs.
+
+### 7.8 Slack notifications
+
+FastAPI includes an optional Slack notifier.
+
+Configure:
+
+```env
+SLACK_WEBHOOK_URL=
+```
+
+Set the incoming webhook URL in the deployment environment to enable notifications.
+
+Slack messages include alert severity, type, service, metric value, threshold, and detection window.
+
+The webhook URL must remain secret and must never be committed to Git.
+
+### 7.9 Nginx authentication and HTTPS access
+
+Nginx acts as a reverse proxy in front of FastAPI.
+
+The deployed configuration uses HTTP Basic Authentication.
+
+The password file is:
+
+```text
+.htpasswd
+```
+
+It is mounted read-only into the Nginx container and excluded from Git and Docker build context.
+
+A Cloudflare Quick Tunnel was used to provide temporary HTTPS access to the dashboard without opening an inbound application port.
+
+Quick Tunnel URLs are temporary and may change after restarting the tunnel.
+
+**Security note:** Basic Authentication is applied through the Nginx proxy. Direct access to the FastAPI application is not independently authenticated. This deployment should not be treated as a fully hardened production security architecture.
+
+---
+
+## 8. API Documentation
+
+Base URL:
+
+```text
+http://localhost:8000
+```
+
+Interactive API documentation:
+
+```text
+http://localhost:8000/docs
+```
 
 ### Logs
 
-| Method | Path | Description |
-| ------ | ---- | ----------- |
-| POST | `/logs` | Ingest one log. `201` created, `200` with `duplicate:true` for a repeated `log_id`, `422` invalid. |
-| GET | `/logs` | Paginated query. Filters: `limit` (1–500), `offset`, `service`, `level`, `search`, `since`, `until`. |
-| GET | `/logs/{log_id}` | One log or `404`. |
-
-`POST /logs` body:
-
-```json
-{
-  "log_id": "uuid",
-  "timestamp": "2026-12-06T12:00:00Z",
-  "service": "auth-service",
-  "level": "INFO",
-  "message": "Request processed",
-  "status_code": 200,
-  "response_time_ms": 42
-}
-```
-
-`level` is one of `INFO`, `WARNING`, `ERROR`, `CRITICAL`; `status_code` is
-100–599; `response_time_ms` is ≥ 0.
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/logs` | Ingest a log |
+| GET | `/logs` | Query logs with filters and pagination |
+| GET | `/logs/{log_id}` | Retrieve an individual log |
 
 ### Statistics
 
-| Method | Path | Description |
-| ------ | ---- | ----------- |
-| GET | `/stats/overview?window_seconds=300` | Totals, levels, rates, latency, service count, all-time total, active alerts. |
-| GET | `/stats/services?window_seconds=300` | Per-service totals, rates, latency, last seen, health. |
-| GET | `/stats/timeseries?window_seconds=900&bucket_seconds=30&service=` | Aligned buckets of volume/severity/latency, optionally filtered by service. |
-| GET | `/anomalies/stats` | Current global and per-service rule state plus active config. |
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/stats/overview` | Overall monitoring statistics |
+| GET | `/stats/services` | Service-level statistics |
+| GET | `/stats/timeseries` | Time-series monitoring data |
 
 ### Alerts
 
-| Method | Path | Description |
-| ------ | ---- | ----------- |
-| GET | `/alerts` | Paginated history. Filters: `limit`, `offset`, `service`, `alert_type`, `severity`, `acknowledged`, `since`. |
-| GET | `/alerts/stats` | Totals, unacknowledged, last 24h, by severity/type, last alert time. |
-| POST | `/alerts/{id}/acknowledge` | Mark acknowledged; `404` if missing. |
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/alerts` | Retrieve alert history |
+| GET | `/alerts/stats` | Alert statistics |
+| POST | `/alerts/{id}/acknowledge` | Acknowledge an alert |
 
 ### Configuration
 
-| Method | Path | Description |
-| ------ | ---- | ----------- |
-| GET | `/config` | Current persisted detection thresholds. |
-| PUT | `/config` | Partial update; at least one field required; validated. |
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/config` | Retrieve detection configuration |
+| PUT | `/config` | Update detection thresholds |
 
-Editable fields: `window_seconds` (10–3600), `min_samples` (5–10000),
-`error_rate_threshold` (0–1), `critical_rate_threshold` (0–1),
-`latency_p95_threshold_ms` (> 0), `cooldown_seconds` (1–86400).
+### System and real-time endpoints
 
-### System / real time
-
-| Method | Path | Description |
-| ------ | ---- | ----------- |
-| GET | `/` | Service banner. |
-| GET | `/health` | Liveness (backward-compatible). |
-| GET | `/health/ready` | Database + detector readiness, uptime, version. |
-| GET | `/system/info` | Version, environment, uptime, DB, config, WS clients, log format. |
-| WS | `/ws/live` | Events: `connected`, `log`, `alert`, `alert_acknowledged`, `config_updated`, `pong`. Send `ping` to keep alive. |
-
-WebSocket event shape:
-
-```json
-{ "type": "log", "data": { "log_id": "…", "level": "ERROR", "…": "…" } }
-```
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | Application information |
+| GET | `/health` | Liveness check |
+| GET | `/health/ready` | Readiness check |
+| GET | `/system/info` | System information |
+| WS | `/ws/live` | Real-time WebSocket events |
 
 ---
 
-## 7. Test results
+## 9. Testing and Validation
 
-Last verified locally:
+The following results were verified during development.
 
-| Suite | Command | Result |
-| ----- | ------- | ------ |
-| Backend | `venv/bin/python -m pytest -q` | **67 passed**, 1 harmless Starlette/httpx deprecation warning, ~3.4s |
-| Frontend | `npm test` | **9 passed** (2 files) |
-| Production build | `npm run build` | TypeScript clean; Vite built `dist/` (≈841 kB JS / 248 kB gzip) |
-| Integration | scripted against a live server | `SEED_OK`, generator normal `32→42`, incident total `57`, `VERIFY_OK` |
+| Component | Verification | Result |
+|---|---|---|
+| Backend | pytest | 67 passed |
+| Frontend | Vitest | 9 passed |
+| Frontend build | Vite production build | Successful |
+| Python source | py_compile | Successful |
+| Docker Compose | Local configuration validation | Passed |
+| AWS Compose | Configuration validation | Passed |
+| CloudWatch Logs | EC2 log forwarding | Verified |
+| CloudWatch Alarm | SNS notification | Verified |
+| Lambda | CloudWatch Logs event processing | Verified |
+| S3 | Log batch archival | Verified |
+| DynamoDB | Alert cooldown table | Verified |
+| SNS | Email notifications | Verified |
+| Athena | Historical log queries | Verified |
+| Slack | Application anomaly notifications | Verified |
+| Nginx | Basic Authentication | Verified |
+| Cloudflare | HTTPS Quick Tunnel access | Verified |
 
-Backend coverage includes:
+### Backend tests
 
-- Ingestion, duplicate idempotency, validation, filtering, pagination, search.
-- Sliding-window rules, minimum-sample gating, per-service attribution, pruning,
-  seeding, live config updates.
-- Alert cooldown expiry using persisted history, filters, acknowledgement.
-- Statistics, timeseries alignment, per-service timeseries filtering, anomaly
-  rule state.
-- Config validation and persistence.
-- Restart persistence of logs, alerts and config with detector reseeding.
-- Performance (300 sequential posts under budget), concurrency (40 parallel
-  posts, all unique), and WebSocket log/ping flows.
+```bash
+source venv/bin/activate
 
-Integration verification also confirmed:
-- `/dashboard/` serves the production build.
-- Controlled incident traffic raises alerts.
-- Repeated failures inside cooldown do not create duplicate alerts.
-- Logs, alerts and configuration survive a full server restart.
-- Normal and incident generator modes both ingest successfully.
+pytest -q
+```
+
+Previously verified result:
+
+```text
+67 passed
+```
+
+### Frontend tests
+
+```bash
+cd frontend
+
+npm test
+```
+
+Previously verified result:
+
+```text
+2 test files passed
+9 tests passed
+```
+
+### Production build
+
+```bash
+npm run build
+```
+
+The TypeScript build completed successfully. Vite reported a bundle-size warning for the main JavaScript chunk, which remains an optimization opportunity.
 
 ---
 
-## 8. Known limitations
+## 10. Reliability and Design Considerations
 
-- SQLite and the detector window are single-process; multi-worker Uvicorn would
-  duplicate detection state. Use one worker locally (or a shared broker/stream
-  in production).
-- The detector window is in memory and reseeded only at startup for the current
-  window; very high volumes beyond `max_samples` (5,000) are truncated.
-- Cooldown de-duplication is per `(type, scope, service)` and does not implement
-  alert grouping, escalation, or notifications (email/Slack).
-- No authentication/authorization; suitable for local development only.
-- Pagination is offset-based; deep pages can be slow at very large scale.
-- No data-retention job; the SQLite database grows until manually pruned.
-- Frontend is a single chunk (>500 kB); route-level code splitting is a future
-  optimisation.
-- The local `.tools/node` workaround is specific to this Windows/WSL workspace.
-- SQLite is not a production multi-node store; see the deployment notes.
+The system includes several mechanisms to improve processing reliability:
+
+- FastAPI duplicate log ID handling.
+- Persistent application-level alert history.
+- Alert cooldown and deduplication.
+- CloudWatch Logs batch delivery to Lambda.
+- Deterministic S3 object keys for repeated batches.
+- DynamoDB conditional updates for alert reservations.
+- SNS notification error propagation.
+- Container health checks and restart policies.
+
+These mechanisms do not provide distributed exactly-once processing.
+
+For example, if SNS publishing succeeds but the subsequent DynamoDB cooldown update fails, a retry can potentially publish the same notification again.
+
+The implementation should therefore be understood as retry-aware and partially idempotent, rather than exactly-once.
 
 ---
 
-## 9. Docker & AWS deployment handoff (not implemented)
+## 11. Known Limitations
 
-These are instructions for the next phase, **not** files that exist in this
-repository. Nothing here has been created or deployed.
+- SQLite is intended for this deployment scale and is not a distributed production database.
+- The anomaly detector uses an in-memory sliding window.
+- Multiple FastAPI workers can maintain separate detection states.
+- Lambda processes CloudWatch Logs subscription batches, not Kinesis shards.
+- No Kinesis checkpointing or shard-level processing is implemented.
+- DynamoDB TTL deletion is asynchronous.
+- S3 archival uses deterministic keys but does not guarantee exactly-once delivery across all services.
+- SNS and Slack notifications are separate notification paths.
+- Nginx Basic Authentication protects the proxied dashboard, but direct FastAPI access has no independent authentication.
+- Cloudflare Quick Tunnel URLs are temporary.
+- Athena queries can scan increasing amounts of data as the archive grows.
+- The frontend main JavaScript bundle can be optimized further.
+- The current architecture is a learning and portfolio deployment, not a fully hardened enterprise observability platform.
 
-### 9.1 Containerisation plan
+---
 
-1. **Backend image**
-   - Base: `python:3.12-slim` (or 3.14 to match local).
-   - Copy `requirements.txt`, `pip install --no-cache-dir -r requirements.txt`.
-   - Copy `app/` and the pre-built `frontend/dist/`.
-   - Run as a non-root user; expose `8000`.
-   - Command: `uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1`
-     (single worker preserves in-process detection state).
-   - Env: `DATABASE_URL`, `LOG_FORMAT=json`, `ENVIRONMENT`, CORS origins,
-     detection defaults.
-   - Healthcheck: `GET /health/ready`.
-2. **Frontend** is served by the backend at `/dashboard`; no separate web
-   container is required for the local-equivalent deployment. Alternatively host
-   `frontend/dist` on S3 + CloudFront and set `VITE_API_BASE_URL`.
-3. **Compose** for local parity: one `api` service, a named volume for SQLite
-   (`/app/data`), port `8000:8000`. Add a Postgres service when moving off SQLite.
-4. **Persistence**: replace `DATABASE_URL` with Postgres (e.g.
-   `postgresql+psycopg://…`) and run `Database.create_all()` on startup or add
-   Alembic migrations before relying on RDS.
+## 12. Future Improvements
 
-### 9.2 AWS target architecture
+Potential improvements include:
 
-```
-Producers ─► API Gateway / ALB ─► ECS Fargate (FastAPI)
-                                   │  writes logs
-                                   ▼
-                          Kinesis Data Stream
-                                   │
-                 ┌─────────────────┴──────────────────┐
-                 ▼                                    ▼
-        Lambda (detection)                    Firehose → S3 (raw logs)
-                 │                                    │
-                 ▼                                    ▼
-        DynamoDB / RDS (alerts)              Athena queries / archive
-                 │
-                 ▼
-        SNS (notifications) ─► email/Slack/webhook
-```
+- PostgreSQL migration and database schema migrations.
+- Redis or a shared streaming mechanism for distributed anomaly detection.
+- Improved event-level idempotency and notification delivery tracking.
+- Alert escalation and grouping.
+- Dashboard role-based authentication.
+- Automated infrastructure provisioning using Terraform.
+- CI/CD with GitHub Actions.
+- Container image publishing to Amazon ECR.
+- Automated S3 lifecycle policies and Athena partitioning.
+- Frontend route-based code splitting.
+- Expanded integration and failure-recovery tests.
 
-Mapping from this codebase:
+---
 
-- `POST /logs` → ALB/API Gateway → ECS service.
-- `AnomalyDetector` → reusable Lambda handler; consume Kinesis records and keep
-  window state in DynamoDB or use a Kinesis windowed analytics solution.
-- `Alert` table → DynamoDB or RDS Postgres.
-- `AlertService` cooldown → conditional writes / TTL in DynamoDB.
-- WebSocket `/ws/live` → API Gateway WebSocket API or AppSync for scale-out.
-- Dashboard → S3 + CloudFront, API base via `VITE_API_BASE_URL`.
-- Logs → CloudWatch Logs in JSON; metrics/alarms from structured fields.
+## 13. Project Objective
 
-### 9.3 Suggested deployment sequence (for your own execution)
+PulseLog demonstrates an end-to-end observability workflow combining application development, containerization, cloud infrastructure, event processing, alerting, and historical log analytics.
 
-1. Build and run the backend image locally; confirm `/health/ready` and
-   `/dashboard/`.
-2. Push to ECR; create an ECS Fargate service behind an ALB with a target group
-   health check on `/health/ready`.
-3. Provision RDS Postgres; set `DATABASE_URL` via Secrets Manager; run migrations.
-4. Add CloudWatch log group, alarms, and IAM task roles (least privilege).
-5. Add the Kinesis/Lambda detection path if you want decoupled stream processing.
-6. Host the dashboard on S3 + CloudFront, or keep it served by ECS.
-7. Add SNS notifications and an API Gateway WebSocket layer as scale requires.
+It brings together:
 
-No AWS credentials, CLI configuration, resources, or paid services have been
-used in this project.
+- Backend API development.
+- Real-time monitoring.
+- Anomaly detection.
+- Docker-based deployment.
+- AWS infrastructure configuration.
+- Serverless log processing.
+- Cloud storage and analytics.
+- Notification and alert management.
+- Secure reverse-proxy access.
+
+**Repository:** https://github.com/likesh25/real-time-log-monitor

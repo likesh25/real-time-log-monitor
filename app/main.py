@@ -22,6 +22,7 @@ from app.database import Database
 from app.logging_config import configure_logging, get_logger, request_id_var
 from app.processor.alert_service import AlertService
 from app.processor.detector import AnomalyDetector
+from app.processor.slack_notifier import SlackNotifier
 from app.realtime import ConnectionManager
 from app.repository import (
     config_row_to_detector,
@@ -42,6 +43,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     database = Database(settings.database_url)
     detector = AnomalyDetector()
     alert_service = AlertService(detector)
+    slack_notifier = SlackNotifier(settings.slack_webhook_url)
     realtime = ConnectionManager()
 
     @asynccontextmanager
@@ -85,6 +87,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.state.database = database
     app.state.detector = detector
     app.state.alert_service = alert_service
+    app.state.slack_notifier = slack_notifier
     app.state.realtime = realtime
 
     app.add_middleware(

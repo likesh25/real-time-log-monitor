@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     debug: bool = False
 
     database_url: str = "sqlite:///./data/logs.db"
-
+    slack_webhook_url: str | None = None
     log_level: str = "INFO"
     log_format: str = "json"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"

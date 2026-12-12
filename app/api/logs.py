@@ -72,6 +72,8 @@ def receive_log(
         response_time_ms=record.response_time_ms,
     )
     alerts = request.app.state.alert_service.process(session, sample)
+    for alert in alerts:
+        request.app.state.slack_notifier.notify(alert)
     total = count_logs(session)
     log_data = log_to_schema(record)
     realtime = request.app.state.realtime
