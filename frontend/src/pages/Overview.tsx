@@ -68,7 +68,7 @@ function AnomalyStrip({
           </p>
         </div>
       </div>
-      <Link to="/anomalies" className="btn ml-auto shrink-0 border-warning/20 bg-warning/10 text-warning-deep">
+      <Link to="/anomalies" className="btn ml-auto w-full shrink-0 justify-center border-warning/20 bg-warning/10 text-warning-deep sm:w-auto">
         Investigate
         <ArrowUpRight size={14} />
       </Link>

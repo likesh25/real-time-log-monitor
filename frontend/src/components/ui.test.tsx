@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { HealthBadge, LevelBadge, NotificationToggle, SeverityBadge } from "./ui";
+import { HealthBadge, LevelBadge, LiveBadge, NotificationToggle, SeverityBadge } from "./ui";
 
 describe("badge components", () => {
   it("renders the log level text", () => {
@@ -39,5 +39,13 @@ describe("badge components", () => {
     expect(
       screen.getByRole("switch", { name: "Alert notifications off" }),
     ).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("exposes the WebSocket status for compact mobile headers", () => {
+    render(<LiveBadge status="live" />);
+
+    const status = screen.getByRole("status", { name: "WebSocket Live" });
+    expect(status).toHaveTextContent("Live");
+    expect(status).toHaveTextContent("WS");
   });
 });

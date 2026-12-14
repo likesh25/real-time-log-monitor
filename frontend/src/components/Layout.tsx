@@ -18,6 +18,7 @@ import clsx from "clsx";
 import { useHealth, useNotificationSettings, useUpdateNotificationSettings } from "../api/queries";
 import type { LiveStatus } from "../hooks/useLiveEvents";
 import { formatIstTime } from "../lib/format";
+import { isPublicViewerMode } from "../lib/viewerMode";
 import { LiveBadge, NotificationToggle } from "./ui";
 
 const NAV_ITEMS = [
@@ -88,6 +89,7 @@ export default function Layout({
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
   const health = useHealth();
+  const publicViewer = isPublicViewerMode();
 
   useEffect(() => {
     setMobileOpen(false);
@@ -156,23 +158,27 @@ export default function Layout({
             </NavLink>
           ))}
 
-          <p className="px-2 pb-2 pt-5 text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-muted/70">
-            Resources
-          </p>
-          <a
-            href="/docs"
-            target="_blank"
-            rel="noreferrer"
-            className="nav-link"
-          >
-            <BookOpen size={16} strokeWidth={1.9} />
-            API documentation
-            <ExternalLink size={12} className="ml-auto text-muted/60" />
-          </a>
-          <a href="/dashboard/" className="nav-link">
-            <SearchCode size={16} strokeWidth={1.9} />
-            Dashboard home
-          </a>
+          {!publicViewer && (
+            <>
+              <p className="px-2 pb-2 pt-5 text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-muted/70">
+                Resources
+              </p>
+              <a
+                href="/docs"
+                target="_blank"
+                rel="noreferrer"
+                className="nav-link"
+              >
+                <BookOpen size={16} strokeWidth={1.9} />
+                API documentation
+                <ExternalLink size={12} className="ml-auto text-muted/60" />
+              </a>
+              <a href="/dashboard/" className="nav-link">
+                <SearchCode size={16} strokeWidth={1.9} />
+                Dashboard home
+              </a>
+            </>
+          )}
         </nav>
 
         <div className="border-t border-line p-3">
@@ -208,32 +214,34 @@ export default function Layout({
         </div>
       </aside>
 
-      <div className="lg:pl-64">
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-ivory/85 px-4 backdrop-blur-xl sm:px-6">
+      <div className="min-w-0 lg:pl-64">
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-line bg-ivory/85 px-2.5 backdrop-blur-xl sm:h-16 sm:gap-3 sm:px-6">
           <button
             type="button"
-            className="btn px-2 py-1.5 lg:hidden"
+            className="btn shrink-0 px-2 py-1.5 lg:hidden"
             onClick={() => setMobileOpen(true)}
             aria-label="Open menu"
           >
             <Menu size={17} />
           </button>
 
-          <div className="min-w-0">
-            <p className="text-[0.62rem] uppercase tracking-[0.16em] text-muted/80">
+          <div className="min-w-0 flex-1">
+            <p className="hidden text-[0.62rem] uppercase tracking-[0.16em] text-muted/80 sm:block">
               Real-time log monitor
             </p>
-            <h2 className="truncate text-sm font-semibold text-ink">{title}</h2>
+            <h2 className="truncate text-sm font-semibold text-ink" title={title}>
+              {title}
+            </h2>
           </div>
 
-          <div className="ml-auto flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-3">
             <AlertNotificationsControl />
             <Clock />
             <LiveBadge status={liveStatus} />
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1500px] px-4 py-5 sm:px-6 sm:py-6">
+        <main className="mx-auto w-full min-w-0 max-w-[1500px] px-3 py-4 sm:px-6 sm:py-6">
           {children}
         </main>
 

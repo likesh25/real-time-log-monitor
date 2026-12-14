@@ -44,7 +44,7 @@ export function VolumeChart({ data }: { data: TimeseriesBucket[] }) {
   }));
 
   return (
-    <div className="h-64 w-full">
+    <div className="h-56 w-full sm:h-64">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={chartData} margin={{ top: 6, right: 8, left: -18, bottom: 0 }}>
           <defs>
@@ -89,7 +89,7 @@ export function LatencyChart({ data }: { data: TimeseriesBucket[] }) {
   }));
 
   return (
-    <div className="h-52 w-full">
+    <div className="h-48 w-full sm:h-52">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={chartData} margin={{ top: 6, right: 8, left: -10, bottom: 0 }}>
           <CartesianGrid stroke={gridStroke} vertical={false} />
@@ -148,7 +148,7 @@ export function SeverityDonut({ levels }: { levels: Record<LogLevel, number> }) 
   }
 
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex flex-col items-center gap-4 sm:flex-row">
       <div className="relative h-40 w-40 shrink-0">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
@@ -178,7 +178,7 @@ export function SeverityDonut({ levels }: { levels: Record<LogLevel, number> }) 
           <span className="text-[0.62rem] uppercase tracking-wider text-muted">logs</span>
         </div>
       </div>
-      <div className="min-w-0 flex-1 space-y-2">
+      <div className="w-full min-w-0 flex-1 space-y-2 sm:w-auto">
         {entries.map((entry) => (
           <div key={entry.name} className="flex items-center justify-between gap-2 text-xs">
             <span className="flex items-center gap-2 text-muted">

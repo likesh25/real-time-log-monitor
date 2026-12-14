@@ -62,8 +62,8 @@ export function Panel({
   return (
     <section className={clsx("panel", className)}>
       {(title || action) && (
-        <header className="flex items-start justify-between gap-3 border-b border-line px-4 py-3.5">
-          <div>
+        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-3.5">
+          <div className="min-w-0">
             {title && (
               <h2 className="text-sm font-semibold tracking-tight text-ink">
                 {title}
@@ -73,7 +73,7 @@ export function Panel({
               <p className="mt-0.5 text-xs text-muted">{subtitle}</p>
             )}
           </div>
-          {action}
+          {action && <div className="shrink-0">{action}</div>}
         </header>
       )}
       <div className={clsx(bodyClassName ?? "p-4")}>{children}</div>
@@ -208,7 +208,7 @@ export function NotificationToggle({
       disabled={busy}
       onClick={() => onToggle(!enabled)}
       className={clsx(
-        "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[0.68rem] font-semibold transition-colors",
+        "inline-flex items-center gap-2 rounded-full border px-2 py-1 text-[0.68rem] font-semibold transition-colors sm:px-2.5",
         "disabled:cursor-wait disabled:opacity-60",
         enabled
           ? "border-success/25 bg-success/10 text-success-deep hover:bg-success/15"
@@ -220,7 +220,7 @@ export function NotificationToggle({
       ) : (
         <BellOff size={13} strokeWidth={2} />
       )}
-      <span className="whitespace-nowrap">
+      <span className="hidden whitespace-nowrap sm:inline">
         Alerts {enabled ? "ON" : "OFF"}
       </span>
       <span
@@ -262,15 +262,20 @@ export function LiveBadge({ status }: { status: LiveStatus }) {
 
   return (
     <span
+      role="status"
+      aria-label={`WebSocket ${config.label}`}
+      title={`WebSocket ${config.label}`}
       className={clsx(
-        "inline-flex items-center gap-1.5 rounded-full border border-line bg-panel px-2.5 py-1 text-[0.68rem] font-semibold",
+        "inline-flex items-center gap-1.5 rounded-full border border-line bg-panel px-1.5 py-1 text-[0.68rem] font-semibold sm:px-2.5",
         config.text,
       )}
     >
       <span className={clsx("h-1.5 w-1.5 rounded-full", config.dot)} />
       {config.label}
-      <span className="text-muted/40">·</span>
-      <span className="font-normal text-muted">WS</span>
+      <span className="hidden items-center gap-1.5 sm:inline-flex">
+        <span className="text-muted/40">·</span>
+        <span className="font-normal text-muted">WS</span>
+      </span>
     </span>
   );
 }
@@ -286,7 +291,7 @@ export function PageHeader({
 }) {
   return (
     <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div>
+      <div className="min-w-0">
         <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
           {title}
         </h1>
